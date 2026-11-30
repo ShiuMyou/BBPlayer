@@ -16,8 +16,6 @@ jobs:
   lyrics-view:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      VERSION_CODE: '1'
     steps:
       - name: 🏗 Setup repo
         uses: actions/checkout@v5
@@ -43,9 +41,22 @@ jobs:
       - name: ♻️ Setup Gradle
         uses: gradle/actions/setup-gradle@v5
 
-      - name: 🔨 Compile and test lyrics-view
+      - name: ⚙️ Prepare build
+        run: |
+          echo "APP_VARIANT=production" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+          echo "SENTRY_DISABLE_AUTO_UPLOAD=true" >> "$GITHUB_ENV"
+
+      - name: 🔨 Build and test
         run: |
           cd apps/mobile
           npx expo prebuild --platform android --no-install
           cd android
-          ./gradlew :bbplayer-lyrics-view:assembleDebug :bbplayer-lyrics-view:testDebugUnitTest --stacktrace
+          ./gradlew :bbplayer-lyrics-view:testDebugUnitTest :app:assembleRelease --stacktrace
+
+      - name: 📦 Upload APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: bbplayer-apk
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
