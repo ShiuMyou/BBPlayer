@@ -312,7 +312,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 			},
 		},
 		updates: {
-			enabled: true,
+			// fork: 切断官方 OTA。否则启动/回前台时会拉取官方 manifest 并静默把
+			// JS 换成官方版（服务端只按 platform / runtimeVersion / channel 查找，
+			// 不校验包名与签名）。关掉后剩余字段保留，将来要接自建 OTA 只需改回。
+			enabled: false,
 			url: `${UPDATE_SERVER_URL}/api/manifest`,
 			requestHeaders: {
 				'expo-channel-name': UPDATE_CHANNEL,
