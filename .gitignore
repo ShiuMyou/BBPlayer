@@ -74,3 +74,6 @@ codedb.snapshot
 
 # 截图源文件（不提交）
 assets/screenshots/
+
+# fork 本地材料（含签名私钥，禁止入库）
+.fork/
