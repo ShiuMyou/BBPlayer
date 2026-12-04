@@ -14,7 +14,7 @@ BBPlayer/                 ← 工作区根 = 仓库根（分支 fork/arm64-build
 │   ├── artifacts/         已构建的 APK、SHA256SUMS、build-info
 │   ├── docs/FORK-BUILD.md 构建与校验完整说明
 │   ├── tools/poll-run.sh  轮询 Actions 运行状态
-│   └── artifacts/legacy/  历史产物
+│   └── artifacts/         只保留当前有效的产物
 ├── FORK.md                ← 本文件
 └── .gitignore
 ```
