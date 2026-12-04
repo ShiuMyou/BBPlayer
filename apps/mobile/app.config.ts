@@ -60,6 +60,10 @@ const getVersionCode = (): number => {
 
 const versionCode = getVersionCode()
 
+// BBPlayer fork: 自定义包名，用于和官方版同时安装、互不覆盖。
+const FORK_APPLICATION_ID = 'com.shiumyou.bbplayer'
+const FORK_APP_NAME = 'BBPlayer Fork'
+
 const getUniqueIdentifier = () => {
 	if (IS_DEV) {
 		return 'com.roitium.bbplayer.dev'
@@ -69,7 +73,7 @@ const getUniqueIdentifier = () => {
 		return 'com.roitium.bbplayer.preview'
 	}
 
-	return 'com.roitium.bbplayer'
+	return FORK_APPLICATION_ID
 }
 
 const getAppName = () => {
@@ -81,7 +85,7 @@ const getAppName = () => {
 		return 'BBPlayer (Preview)'
 	}
 
-	return 'BBPlayer'
+	return FORK_APP_NAME
 }
 
 // oxlint-disable-next-line @typescript-eslint/no-unused-vars
@@ -133,6 +137,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 		},
 		plugins: [
 			'./expo-plugins/withProductionDebugSigning',
+			'./expo-plugins/withForkReleaseSigning',
 			'./expo-plugins/withKotlinSerialization',
 			// './expo-plugins/withAndroidPlugin',
 			'./expo-plugins/withAndroidGradleProperties',
