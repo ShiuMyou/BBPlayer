@@ -1,0 +1,164 @@
+name: Fork Android APK (arm64-v8a)
+
+# 在 GitHub Actions 上从 dev 最新代码构建「可与官方版共存」的 arm64-v8a
+# release APK：自定义包名 + 自有 keystore 签名。
+# 构建产物作为 workflow artifact 交付，不做 release、不上架。
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fork/arm64-build
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_VARIANT: production
+  ABI_FILTERS: arm64-v8a
+  SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+  EXPO_NO_TELEMETRY: '1'
+  CI: '1'
+  GRADLE_XMX: 4g
+  ORG_GRADLE_WORKERS_MAX: 4
+  EXPECTED_APP_ID: com.shiumyou.bbplayer
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: 🏗 Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # versionCode 由 commit 数量计算
+
+      - name: ℹ️ Build info
+        id: info
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          SHORT="$(git rev-parse --short HEAD)"
+          VERSION="$(node -p "require('./apps/mobile/package.json').version")"
+          VERSION_CODE="$(git rev-list --count HEAD)"
+          DEV_SHA="$(git rev-parse HEAD)"
+
+          APK_NAME="bbplayer-fork-v${VERSION}-${SHORT}-arm64-v8a"
+
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "short=${SHORT}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "versionCode=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "apkName=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
+          echo "DEV_SHA=${DEV_SHA}" >> "$GITHUB_ENV"
+
+          {
+            echo "### Fork Android APK (arm64-v8a)"
+            echo ""
+            echo "| field | value |"
+            echo "| --- | --- |"
+            echo "| commit | \`${SHA}\` |"
+            echo "| version | \`${VERSION}\` |"
+            echo "| versionCode | \`${VERSION_CODE}\` |"
+            echo "| applicationId | \`${EXPECTED_APP_ID}\` |"
+            echo "| ABI | \`arm64-v8a\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: ☕ Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 🟢 Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 26.x
+
+      - name: 📦 Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          runtime: node@26
+          cache: true
+          install: true
+
+      - name: ♻️ Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: 🔑 Restore fork keystore
+        env:
+          FORK_KEYSTORE_BASE64: ${{ secrets.FORK_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "${FORK_KEYSTORE_BASE64}" ]; then
+            echo "::error::缺少 FORK_KEYSTORE_BASE64 secret"
+            exit 1
+          fi
+          KEYSTORE="$RUNNER_TEMP/fork-release.p12"
+          printf '%s' "${FORK_KEYSTORE_BASE64}" | base64 -d > "$KEYSTORE"
+          echo "FORK_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "FORK_KEYSTORE_PASSWORD=${{ secrets.FORK_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "FORK_KEY_ALIAS=${{ secrets.FORK_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "FORK_KEY_PASSWORD=${{ secrets.FORK_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+
+      - name: ⚙️ Prebuild Android project
+        run: |
+          cd apps/mobile
+          npx expo prebuild --platform android --no-install
+          grep -n "signingConfigs.release" android/app/build.gradle
+
+      - name: 🔨 Assemble release APK
+        run: |
+          cd apps/mobile/android
+          ./gradlew :app:assembleRelease --stacktrace
+
+      - name: ✅ Verify APK (package / signature / ABI)
+        run: |
+          set -euo pipefail
+          APK="$(find apps/mobile/android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "::error::没有找到 APK"
+            exit 1
+          fi
+          echo "APK: $APK"
+
+          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          echo "build-tools: $BUILD_TOOLS_DIR"
+
+          PKG="$("$BUILD_TOOLS_DIR/aapt2" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          echo "applicationId = $PKG"
+          test "$PKG" = "$EXPECTED_APP_ID" || { echo "::error::包名不符: $PKG != $EXPECTED_APP_ID"; exit 1; }
+
+          echo "--- 签名证书 ---"
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$APK"
+          "$BUILD_TOOLS_DIR/apksigner" verify "$APK"
+
+          echo "--- ABI ---"
+          unzip -l "$APK" | grep -oE 'lib/[^/]+/' | sort -u | tee /tmp/abis.txt
+          test "$(wc -l < /tmp/abis.txt)" -eq 1 || { echo "::error::包含多个 ABI"; exit 1; }
+          grep -q 'lib/arm64-v8a/' /tmp/abis.txt || { echo "::error::不是 arm64-v8a"; exit 1; }
+
+          mkdir -p "$RUNNER_TEMP/artifact"
+          cp "$APK" "$RUNNER_TEMP/artifact/${APK_NAME}.apk"
+          {
+            echo "applicationId: ${PKG}"
+            echo "versionName: $(node -p "require('./apps/mobile/package.json').version")"
+            echo "versionCode: ${VERSION_CODE}"
+            echo "abi: arm64-v8a"
+            echo "source-commit: ${DEV_SHA}"
+            echo "built-at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$RUNNER_TEMP/artifact/build-info.txt"
+          cat "$RUNNER_TEMP/artifact/build-info.txt"
+
+      - name: 📦 Upload APK
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ steps.info.outputs.apkName }}
+          path: ${{ runner.temp }}/artifact/*
+          if-no-files-found: error
+          retention-days: 14
