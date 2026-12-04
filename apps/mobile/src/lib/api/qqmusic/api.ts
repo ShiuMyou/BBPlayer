@@ -70,7 +70,14 @@ export class QQMusicApi {
 			}),
 			(e) => new Error('Failed to search QQ Music', { cause: e }),
 		).map((res) => {
-			const list = res.req.data.body.song.list
+			// 第三方接口在限流/风控时会返回缺字段的响应，不能直接逐层解引用
+			const list = res.req?.data?.body?.song?.list
+
+			if (!list) {
+				// 缺结构通常意味着被限流/风控或接口改版，抛错让上层显示失败并允许重试，
+				// 不要当成「0 笔结果」掩盖掉。
+				throw new Error('QQ Music 搜索响应缺少 song.list')
+			}
 
 			return list.map((song) => ({
 				source: 'qqmusic' as const,
