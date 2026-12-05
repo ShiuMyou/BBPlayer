@@ -1,11 +1,11 @@
 import type { TrueSheet } from '@lodev09/react-native-true-sheet'
-import Color from 'color'
+import MaskedView from '@react-native-masked-view/masked-view'
 import dayjs from 'dayjs'
 import { eq } from 'drizzle-orm'
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useRouter } from 'expo-router'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Touchable } from 'react-native-gesture-handler'
 import { Icon, List, Text, useTheme } from 'react-native-paper'
@@ -74,6 +74,7 @@ function MyPageContent() {
 
 	// 内容滚到标题栏下方时用渐变淡出，避免在视口顶部被硬生生截断。
 	const scrollY = useSharedValue(0)
+	const [headerHeight, setHeaderHeight] = useState(0)
 
 	const handleScroll = useAnimatedScrollHandler((event) => {
 		scrollY.value = event.contentOffset.y
@@ -95,6 +96,9 @@ function MyPageContent() {
 		<View style={[styles.container, { backgroundColor: colors.background }]}>
 			<SkinAppbarBackground height={insets.top + 100} />
 			<View
+				onLayout={({ nativeEvent }) =>
+					setHeaderHeight(nativeEvent.layout.height)
+				}
 				style={[
 					styles.header,
 					compact && { paddingBottom: 4 },
@@ -360,13 +364,35 @@ function MyPageContent() {
 					pointerEvents='none'
 					style={[styles.topFade, topFadeStyle]}
 				>
-					<LinearGradient
-						colors={[
-							colors.background,
-							Color(colors.background).alpha(0).rgb().string(),
-						]}
+					<MaskedView
 						style={StyleSheet.absoluteFill}
-					/>
+						maskElement={
+							<LinearGradient
+								colors={['#000', '#000', 'transparent']}
+								locations={[0, 0.25, 1]}
+								style={StyleSheet.absoluteFill}
+							/>
+						}
+					>
+						<View
+							style={[
+								StyleSheet.absoluteFill,
+								{ backgroundColor: colors.background, overflow: 'hidden' },
+							]}
+						>
+							<View
+								style={{
+									position: 'absolute',
+									top: -headerHeight,
+									left: 0,
+									right: 0,
+									height: insets.top + 100,
+								}}
+							>
+								<SkinAppbarBackground height={insets.top + 100} />
+							</View>
+						</View>
+					</MaskedView>
 				</Animated.View>
 			</View>
 			<SyncFailuresSheet ref={syncFailuresSheetRef} />
