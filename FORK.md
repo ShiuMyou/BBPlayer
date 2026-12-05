@@ -23,8 +23,19 @@ BBPlayer/                 ← 工作区根 = 仓库根（分支 fork/arm64-build
 
 | remote | 地址 | 用途 |
 | --- | --- | --- |
-| `origin` | https://github.com/ShiuMyou/BBPlayer | 自己的 fork，构建分支在此 |
-| `upstream` | https://github.com/bbplayer-app/BBPlayer | 上游，仅用于同步 `dev` |
+| `origin` | https://github.com/bbplayer-app/BBPlayer | 上游，仅用于同步 `dev` |
+| `fork` | https://github.com/ShiuMyou/BBPlayer | 自己的 fork，构建分支在此 |
+
+> 换个工作区时远端名可能相反（`origin` 指向自己的 fork）。以 `git remote -v`
+> 为准，下面命令里的 `origin` / `fork` 按实际名字替换即可。
+
+## 迁移注意
+
+- 签名密钥只在 GitHub Actions secrets 里：`FORK_KEYSTORE_BASE64`、
+  `FORK_KEYSTORE_PASSWORD`、`FORK_KEY_ALIAS`、`FORK_KEY_PASSWORD`。secret
+  的值无法读回，**不要删除 GitHub 仓库或重建 fork**，否则已安装的 fork 版
+  会因签名不一致而无法覆盖升级。
+- 构建分支始终从上游 `dev` 重建后重放定制提交，业务代码不掺入 fork 改动。
 
 ## 常用命令（全部在项目根执行）
 
@@ -32,7 +43,7 @@ BBPlayer/                 ← 工作区根 = 仓库根（分支 fork/arm64-build
 git checkout fork/arm64-build
 gh workflow run android-build.yml -R ShiuMyou/BBPlayer --ref fork/arm64-build
 .fork/tools/poll-run.sh <run-id>
-git fetch upstream dev && git merge upstream/dev   # 同步上游
+git fetch origin dev && git merge origin/dev   # 同步上游
 ```
 
 详细构建说明见 `.fork/docs/FORK-BUILD.md`。
