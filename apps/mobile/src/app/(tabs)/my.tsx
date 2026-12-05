@@ -38,6 +38,12 @@ import { useLiveQuery } from '@/lib/db/useLiveQuery'
 import { markPerfInteractive } from '@/lib/performance'
 import { useYearInReviewAvailability } from '@/lib/yearInReview/availability'
 
+/** 皮肤顶栏背景在 insets.top 之外额外覆盖的高度 */
+const SKIN_APPBAR_EXTRA_HEIGHT = 100
+
+/** 皮肤背景结束后的内容淡出距离 */
+const TOP_FADE_LENGTH = 96
+
 function MyPageContent() {
 	const { colors } = useTheme()
 	const insets = useSafeAreaInsets()
@@ -66,6 +72,7 @@ function MyPageContent() {
 	const { data: personalInfo } = usePersonalInformation()
 	const profile = hasCookie ? (personalInfo ?? cachedProfile) : undefined
 	const activeSkin = useActiveSkin()
+	const activeSkinIndex = useSkinStore((state) => state.activeSkinIndex)
 	const avatarFrameIndex = useSkinStore((state) => state.activeAvatarFrameIndex)
 	const avatarFrame = activeSkin?.avatarFrames[avatarFrameIndex]
 	useEffect(() => {
@@ -75,6 +82,17 @@ function MyPageContent() {
 	// 内容滚到标题栏下方时用渐变淡出，避免在视口顶部被硬生生截断。
 	const scrollY = useSharedValue(0)
 	const [headerHeight, setHeaderHeight] = useState(0)
+
+	const skinAppbarHeight = insets.top + SKIN_APPBAR_EXTRA_HEIGHT
+	const hasSkinHeader = !!activeSkin?.skins[activeSkinIndex]?.background.head
+
+	// 皮肤背景在标题栏下方还剩多少；这一段完全遮住内容，避免叠在皮肤渐变上。
+	const skinTailHeight = hasSkinHeader
+		? Math.max(0, skinAppbarHeight - headerHeight)
+		: 0
+
+	const topFadeHeight = skinTailHeight + TOP_FADE_LENGTH
+	const topFadeOpaqueRatio = Math.max(0.001, skinTailHeight / topFadeHeight)
 
 	const handleScroll = useAnimatedScrollHandler((event) => {
 		scrollY.value = event.contentOffset.y
@@ -94,7 +112,7 @@ function MyPageContent() {
 
 	return (
 		<View style={[styles.container, { backgroundColor: colors.background }]}>
-			<SkinAppbarBackground height={insets.top + 100} />
+			<SkinAppbarBackground height={skinAppbarHeight} />
 			<View
 				onLayout={({ nativeEvent }) =>
 					setHeaderHeight(nativeEvent.layout.height)
@@ -362,14 +380,14 @@ function MyPageContent() {
 				</Animated.ScrollView>
 				<Animated.View
 					pointerEvents='none'
-					style={[styles.topFade, topFadeStyle]}
+					style={[styles.topFade, { height: topFadeHeight }, topFadeStyle]}
 				>
 					<MaskedView
 						style={StyleSheet.absoluteFill}
 						maskElement={
 							<LinearGradient
 								colors={['#000', '#000', 'transparent']}
-								locations={[0, 0.25, 1]}
+								locations={[0, topFadeOpaqueRatio, 1]}
 								style={StyleSheet.absoluteFill}
 							/>
 						}
@@ -386,10 +404,10 @@ function MyPageContent() {
 									top: -headerHeight,
 									left: 0,
 									right: 0,
-									height: insets.top + 100,
+									height: skinAppbarHeight,
 								}}
 							>
-								<SkinAppbarBackground height={insets.top + 100} />
+								<SkinAppbarBackground height={skinAppbarHeight} />
 							</View>
 						</View>
 					</MaskedView>
@@ -416,7 +434,6 @@ const styles = StyleSheet.create({
 		top: 0,
 		left: 0,
 		right: 0,
-		height: 32,
 	},
 	content: { paddingHorizontal: 16 },
 	bold: { fontWeight: 'bold' },
